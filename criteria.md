@@ -25,9 +25,9 @@ Given a query that matches at least one listing, the agent completes all three
 tool calls and returns a fit card — in at least 4 of 5 tries.
 
 **Why this target:**
-<!-- Why 4 of 5 and not 5 of 5? Something about your search, probably —
-     "my search is a plain keyword match and some phrasings will miss" is a
-     real answer. -->
+This target is 4 of 5 instead of 5 of 5 because the search uses keyword matching,
+and not every way of wording a query may match the listing text. It gives the
+agent a chance to miss one awkward query while still being reliable overall.
 
 ---
 
@@ -37,66 +37,53 @@ Given a query that matches no listings, the agent stops before calling
 `suggest_outfit` and returns a message naming what to change — 5 of 5 tries.
 
 **Why this target:**
-<!-- Why is 5 of 5 reasonable here when criterion 1 isn't? What's different
-     about this path? -->
+This path should work 5 of 5 times because an empty search result is a clear
+branch in the planning loop. It should stop right away instead of passing an
+empty item to the other tools. This behavior does not depend on the model,
+so there is less room for an uncertain result.
 
 ---
 
 ## 3. Something about state
 
-<!-- YOU WRITE THIS ONE.
-
-     How would you know that the item your search found is the same item the
-     next tool received? Name something countable or observable.
-
-     This is the criterion people find hardest, because state failure doesn't
-     look like state failure — it looks like a tool problem. Something that
-     compares session["selected_item"] against what actually reached
-     suggest_outfit is the shape you're after. -->
-
-
+For a successful run, the item stored in `session["selected_item"]` must have the
+same `id` as the first item in `session["search_results"]`, and that same item
+must be the `new_item` passed to `suggest_outfit` — in 5 of 5 tries.
 
 **Why this target:**
 
-
+This check needs to pass every time because a search result should not change
+when it moves to another tool. The planning loop is the same for every run, so
+there should be no mismatch between the selected item and the item used for the
+outfit.
 
 ---
 
 ## 4. Something about the fit card
 
-<!-- YOU WRITE THIS ONE.
-
-     The fit card calls a model, so the same input can produce different words
-     each time. That's not a bug — it's the nature of the tool. So what would
-     make it acceptable?
-
-     Think about what you'd actually be unhappy to see. A caption that never
-     mentions the price? Two different items producing the same opening
-     sentence? A card longer than a caption anyone would post? Any of those can
-     be turned into a number. -->
-
-
+For 5 different tries using the same item and outfit, each fit card must be
+two-to-four sentences and must include the item title, price, and platform —
+in at least 4 of 5 tries.
 
 **Why this target:**
 
-
+The model may use different words each time, so the cards do not need to be
+identical. They should still be useful and readable. Allowing one miss leaves
+room for a model response that is a little off, while 4 of 5 tries should catch
+missing details or captions that are clearly too long.
 
 ---
 
 ## 5. Your choice
 
-<!-- YOU WRITE THIS ONE TOO.
-
-     Pick something you actually care about getting right. Speed, the empty
-     wardrobe path, what happens when the model can't be reached, whether the
-     search respects a price ceiling — anything, as long as it names a number
-     or an observable outcome. -->
-
-
+When `max_price` is set to 30, every listing returned by `search_listings` must
+have a `price` that is 30 dollars or less — in 5 of 5 tries.
 
 **Why this target:**
 
-
+The price ceiling should be checked before the item is suggested or turned into
+a fit card. This is a clear, countable result, and the search should respect
+the user's limit consistently.
 
 ---
 
