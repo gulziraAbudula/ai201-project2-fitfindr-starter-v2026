@@ -23,6 +23,7 @@ the description has to say what is *in* the list.
 import config  # noqa: F401 — you'll use this in search_listings
 from generate import generate
 from utils.data_loader import load_listings
+import re
 
 
 # ── Tool 1: search_listings ───────────────────────────────────────────────────
@@ -78,8 +79,92 @@ def search_listings(
     Test it from a terminal before you move on:
         python -c "from tools import search_listings; print(search_listings('graphic tee', max_price=30))"
     """
-    # TODO: replace this with your implementation
-    return []
+    def _size_matches(listing_size: str, requested_size: str) -> bool:
+        listing_size = listing_size.strip().upper()
+        requested_size = requested_size.strip().upper()
+        if not requested_size:
+            return True
+
+        size_aliases = {
+            "SMALL": "S",
+            "MEDIUM": "M",
+            "LARGE": "L",
+            "XLARGE": "XL",
+            "EXTRA LARGE": "XL",
+        }
+        requested_size = size_aliases.get(requested_size, requested_size)
+
+        if requested_size.startswith("US "):
+            return bool(re.search(
+                rf"(?<![A-Z0-9]){re.escape(requested_size)}(?![0-9])",
+                listing_size,
+            ))
+
+        if re.fullmatch(r"W\d+", requested_size):
+            return bool(re.search(
+                rf"(?<![A-Z0-9]){re.escape(requested_size)}(?:\b|$)",
+                listing_size,
+            ))
+
+        size_tokens = set(re.findall(r"[A-Z]+|\d+", listing_size))
+        if re.fullmatch(r"[SMLX]+", requested_size):
+            return requested_size in size_tokens
+
+        return requested_size == listing_size
+
+    stop_words = {
+        "a", "an", "and", "at", "for", "from", "in", "looking", "of",
+        "on", "or", "the", "to", "with", "under", "item", "want",
+    }
+
+    def _keywords(text: str) -> list[str]:
+        words = re.findall(r"[a-z0-9]+", text.lower())
+        return [word for word in words if word not in stop_words]
+
+    description_words = _keywords(description)
+    description_phrase = " ".join(description_words)
+    scored_results = []
+
+    for listing in load_listings():
+        if max_price is not None and listing["price"] > max_price:
+            continue
+        if size is not None and not _size_matches(str(listing["size"]), size):
+            continue
+
+        title = str(listing["title"]).lower()
+        listing_description = str(listing["description"]).lower()
+        category = str(listing["category"]).lower()
+        tags = " ".join(str(tag) for tag in listing["style_tags"]).lower()
+        searchable_text = " ".join((
+            title,
+            listing_description,
+            category,
+            tags,
+            str(listing["brand"] or "").lower(),
+            " ".join(str(color) for color in listing["colors"]).lower(),
+        ))
+
+        score = 0
+        for word in description_words:
+            if word in title:
+                score += 3
+            if word in tags or word in category:
+                score += 2
+            if word in listing_description:
+                score += 1
+            if word in str(listing["brand"] or "").lower():
+                score += 1
+            if word in " ".join(str(color) for color in listing["colors"]).lower():
+                score += 1
+
+        if description_phrase and description_phrase in searchable_text:
+            score += 5
+
+        if score > 0:
+            scored_results.append((score, listing))
+
+    scored_results.sort(key=lambda pair: pair[0], reverse=True)
+    return [listing for _, listing in scored_results[:config.SEARCH_RESULT_LIMIT]]
 
 
 # ── Tool 2: suggest_outfit ────────────────────────────────────────────────────
@@ -112,8 +197,64 @@ def suggest_outfit(new_item: dict, wardrobe: dict) -> str:
     Test it from a terminal before you move on:
         python -c "from tools import suggest_outfit; from utils.data_loader import get_example_wardrobe, load_listings; print(suggest_outfit(load_listings()[0], get_example_wardrobe()))"
     """
-    # TODO: replace this with your implementation
-    return ""
+    item_name = new_item.get("title", "this item")
+    item_description = new_item.get("description", "")
+    item_category = new_item.get("category", "")
+    item_colors = ", ".join(new_item.get("colors", [])) or "no listed colors"
+    item_tags = ", ".join(new_item.get("style_tags", [])) or "no listed style tags"
+
+    new_item_details = (
+        f"Title: {item_name}\n"
+        f"Category: {item_category}\n"
+        f"Colors: {item_colors}\n"
+        f"Style tags: {item_tags}\n"
+        f"Description: {item_description}"
+    )
+
+    wardrobe_items = wardrobe.get("items", []) if isinstance(wardrobe, dict) else []
+
+    if not wardrobe_items:
+        prompt = (
+            "Suggest one or two outfits for this thrifted item.\n\n"
+            f"{new_item_details}\n\n"
+            "The user's wardrobe is empty, so give useful general styling ideas "
+            "that do not name any wardrobe pieces they own."
+        )
+    else:
+        formatted_items = []
+        for item in wardrobe_items:
+            if not isinstance(item, dict):
+                continue
+            colors = ", ".join(item.get("colors", [])) or "not listed"
+            tags = ", ".join(item.get("style_tags", [])) or "not listed"
+            notes = item.get("notes") or "none"
+            formatted_items.append(
+                f"- {item.get('name', 'Unnamed item')} "
+                f"(category: {item.get('category', 'not listed')}; "
+                f"colors: {colors}; style tags: {tags}; notes: {notes})"
+            )
+
+        prompt = (
+            "Suggest one or two outfits for this thrifted item using the user's "
+            "wardrobe when possible.\n\n"
+            f"{new_item_details}\n\n"
+            "User's wardrobe:\n"
+            + ("\n".join(formatted_items) if formatted_items else "No usable wardrobe items.")
+            + "\n\nName the wardrobe pieces in the suggestions. Do not invent "
+            "specific pieces that are not in the wardrobe."
+        )
+
+    system = (
+        "You are a helpful personal stylist. Give concise, wearable outfit "
+        "suggestions with a clear vibe."
+    )
+    result = generate(prompt, system=system).strip()
+
+    if result:
+        return result
+    if not wardrobe_items:
+        return f"Pair {item_name} with simple basics, comfortable shoes, and accessories that match its colors."
+    return f"Pair {item_name} with a few pieces from the wardrobe that share its colors or style."
 
 
 # ── Tool 3: create_fit_card ───────────────────────────────────────────────────
@@ -152,5 +293,46 @@ def create_fit_card(outfit: str, new_item: dict) -> str:
     Test it from a terminal before you move on:
         python -c "from tools import create_fit_card; from utils.data_loader import load_listings; print(create_fit_card('jeans and white sneakers', load_listings()[0]))"
     """
-    # TODO: replace this with your implementation
-    return ""
+    if not isinstance(outfit, str) or not outfit.strip():
+        title = new_item.get("title", "this thrift find")
+        price = new_item.get("price")
+        platform = new_item.get("platform", "")
+        price_text = f"${price:.2f}" if isinstance(price, (int, float)) else "an unspecified price"
+        platform_text = f" on {platform}" if platform else ""
+        return f"{title} is available for {price_text}{platform_text}, but no outfit suggestion was provided."
+
+    title = new_item.get("title", "this thrift find")
+    description = new_item.get("description", "")
+    category = new_item.get("category", "")
+    colors = ", ".join(new_item.get("colors", [])) or "not listed"
+    style_tags = ", ".join(new_item.get("style_tags", [])) or "not listed"
+    price = new_item.get("price")
+    platform = new_item.get("platform", "")
+    price_text = f"${price:.2f}" if isinstance(price, (int, float)) else "an unspecified price"
+
+    prompt = (
+        "Write a short social media caption for this thrift find.\n\n"
+        f"Item title: {title}\n"
+        f"Description: {description}\n"
+        f"Category: {category}\n"
+        f"Colors: {colors}\n"
+        f"Style tags: {style_tags}\n"
+        f"Price: {price_text}\n"
+        f"Platform: {platform or 'not listed'}\n"
+        f"Outfit suggestion: {outfit.strip()}\n\n"
+        "Write exactly two to four sentences. Make it sound like a real post, "
+        "not a product description. Mention the item title, price, and platform "
+        "once each. Be specific about the outfit's vibe."
+    )
+    system = (
+        "You write natural, concise thrift-fashion captions. Follow the two-to-"
+        "four sentence limit and include every required detail."
+    )
+
+    result = generate(prompt, system=system).strip()
+    if result:
+        return result
+    return (
+        f"{title} is a find for {price_text} on {platform or 'thrift platform'}, "
+        f"styled with {outfit.strip()}."
+    )
