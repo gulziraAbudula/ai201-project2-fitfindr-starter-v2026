@@ -59,24 +59,24 @@
 
 ### `search_listings`
 
-- **What it does:**
-- **Inputs:** <!-- name and type each: `max_price` (float), not "a price" -->
-- **Returns:**
-- **When it has nothing:**
+- **What it does:** Looks through the thrift listings for items that match the user's keywords. It can also check the size and highest price.
+- **Inputs:** `description` (str), `size` (str | None), `max_price` (float | None)
+- **Returns:** A list of matching listing dictionaries, ordered from the best match to the lower matches. Each dictionary includes `id`, `title`, `description`, `category`, `style_tags`, `size`, `condition`, `price`, `colors`, `brand`, and `platform`.
+- **When it has nothing:** It returns an empty list (`[]`), not `None` or an error.
 
 ### `suggest_outfit`
 
-- **What it does:**
-- **Inputs:**
-- **Returns:**
-- **When it has nothing:**
+- **What it does:** Uses the chosen thrift item and the user's wardrobe to suggest one or two outfits.
+- **Inputs:** `new_item` (dict), `wardrobe` (dict)
+- **Returns:** A non-empty string containing outfit suggestions that use the new item and, when possible, pieces from the wardrobe.
+- **When it has nothing:** If the wardrobe is empty, it returns general styling advice for the new item instead of an empty string.
 
 ### `create_fit_card`
 
-- **What it does:**
-- **Inputs:**
-- **Returns:**
-- **When it has nothing:**
+- **What it does:** Turns an outfit suggestion and a thrift listing into a short caption for a social media post.
+- **Inputs:** `outfit` (str), `new_item` (dict)
+- **Returns:** A two-to-four sentence caption that mentions the item, its price, the platform, and the specific vibe.
+- **When it has nothing:** If `outfit` is empty or only contains spaces, it returns a descriptive message instead of trying to create a caption.
 
 ---
 
@@ -95,11 +95,23 @@
 
 **Branch rule:**
 
+If `search_listings` returns an empty list, put a helpful message in
+`session["error"]` telling the user to change their size, price, or description,
+then stop the loop. Otherwise, take the first result and continue to
+`suggest_outfit` and then `create_fit_card`.
+
 **Where it lives:** `agent.py::run_agent`
 
-**How the query is parsed:** <!-- regex, string splitting, or asking the model — say which -->
+**How the query is parsed:** Using regular expressions (regex). The code will look
+for a maximum price after words like "under" or "$", find a size with a common
+size pattern, and use the remaining text as the description.
 
-**What moves through the session:** <!-- which fields, in what order -->
+**What moves through the session:** The loop starts with `query`, `wardrobe`, and
+an empty `parsed` dictionary. It then adds the parsed `description`, `size`, and
+`max_price`, followed by `search_results`. If a match is found, it stores the
+first item as `selected_item`, saves the outfit in `outfit_suggestion`, and
+finishes with the caption in `fit_card`. If there are no matches, it stores a
+helpful message in `error` and does not fill the later fields.
 
 ---
 
