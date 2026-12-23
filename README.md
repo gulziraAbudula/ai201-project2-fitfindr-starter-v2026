@@ -41,7 +41,13 @@
 
 <!-- Three or four sentences: what a user asks for, and what they get back. -->
 
-
+FitFindr lets a user describe a thrifted clothing item in plain language,
+including details such as size or a maximum price.
+The app searches thrift listings and returns the best matching item.
+It then suggests one or two outfits using the new item and pieces from the
+user's wardrobe, and creates a short social-media fit card for the look.
+If the search finds nothing, it stops and asks the user to adjust the
+description, size, or budget.
 
 ---
 
