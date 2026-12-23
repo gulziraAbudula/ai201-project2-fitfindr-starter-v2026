@@ -281,19 +281,31 @@ that produced it:
 **Happy path**
 
 ```
-
+[1] search_listings (via MCP)
+      in:  dict with keys: description, size, max_price
+      out: 10 items: Y2K Baby Tee — Butterfly Print, Graphic Tee — 2003 Tour Bootleg Style, Vintage Band Tee — Faded Grey … +7 more
+      →    branch: results found
+[2] suggest_outfit
+      in:  dict with keys: new_item, wardrobe
+      out: Here are two wearable outfit suggestions using the Y2K butterfly baby tee and your existing wardrobe:  **1. Y2…
+[3] create_fit_card
+      in:  dict with keys: outfit, new_item
+      out: Channel total off-duty model energy with this Y2K Baby Tee — Butterfly Print, featuring the cutest pink and pu…
 ```
 
 **Empty search**
 
 ```
-
+[1] search_listings (via MCP)
+      in:  dict with keys: description, size, max_price
+      out: [] (empty)
+      →    branch: empty; stopping
 ```
 
-**On the MCP move:** <!-- what changed in your code, and whether anything
-behaved differently afterwards. If the rewire didn't work, say exactly where it
-broke — the error text and the last thing that worked. That earns the point in
-full. -->
+**On the MCP move:** `run_agent()` now calls `search_listings` through
+`mcp_client.call_tool`. The traced successful query still returned listing
+records, and the empty-search query still stopped before calling either model
+tool.
 
 
 

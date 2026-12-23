@@ -18,7 +18,7 @@ import re
 import config
 import trace
 from tools import suggest_outfit, create_fit_card
-from generate import ModelUnavailable
+from generate import ModelUnavailable, QuotaGuard
 
 
 # ── session state ─────────────────────────────────────────────────────────────
@@ -47,6 +47,18 @@ def new_session(query: str, wardrobe: dict) -> dict:
         "fit_card": None,            # what create_fit_card returned
         "error": None,               # set when the run ended early
     }
+
+
+def _tool_failure(
+    session: dict,
+    name: str,
+    inputs: dict,
+    detail: str,
+    recovery: str,
+) -> dict:
+    trace.step(name, inputs=inputs, returned=f"ERROR: {detail}", note="stopping")
+    session["error"] = f"{name} failed: {detail} {recovery}"
+    return session
 
 
 # ── planning loop ─────────────────────────────────────────────────────────────
@@ -98,14 +110,9 @@ def run_agent(query: str, wardrobe: dict) -> dict:
 
       8. Return the session.
 
-    ─────────────────────────────────────────────────────────────────────────
-    IN UNIT 4 you come back and add two things:
-
-      • Trace calls. One per step. `trace.step("search_listings", inputs=...,
-        returned=...)` — see trace.py. Your README needs the output.
-
-      • A handler for ModelUnavailable, so a bad key produces a message rather
-        than a stack trace. The import is already at the top of this file.
+    Tool calls are traced when `trace.start_trace()` has been called. Expected
+    MCP and model failures are saved in `session["error"]` with recovery
+    guidance instead of escaping as a stack trace.
     """
     session = new_session(query, wardrobe)
 
@@ -148,14 +155,39 @@ def run_agent(query: str, wardrobe: dict) -> dict:
 
     iteration = 1
     trace.check_iterations(iteration)
-    from mcp_client import call_tool
+    from mcp_client import MCPError, call_tool
 
-    results = call_tool("search_listings", {
+    search_inputs = {
         "description": description,
         "size": size,
         "max_price": max_price,
-    })
+    }
+    try:
+        results = call_tool("search_listings", search_inputs)
+    except MCPError as exc:
+        return _tool_failure(
+            session,
+            "search_listings (via MCP)",
+            search_inputs,
+            str(exc),
+            "Check that the MCP server starts and lists this tool with "
+            "`python mcp_client.py`, then retry.",
+        )
+    if not isinstance(results, list):
+        return _tool_failure(
+            session,
+            "search_listings (via MCP)",
+            search_inputs,
+            f"it returned {type(results).__name__} instead of a listing list",
+            "Check that the MCP server is returning tool results, then retry.",
+        )
     session["search_results"] = results
+    trace.step(
+        "search_listings (via MCP)",
+        inputs=search_inputs,
+        returned=results,
+        note="branch: empty; stopping" if not results else "branch: results found",
+    )
 
     if not results:
         session["error"] = (
@@ -168,15 +200,63 @@ def run_agent(query: str, wardrobe: dict) -> dict:
 
     iteration += 1
     trace.check_iterations(iteration)
-    session["outfit_suggestion"] = suggest_outfit(
-        session["selected_item"], session["wardrobe"]
-    )
+    outfit_inputs = {
+        "new_item": session["selected_item"],
+        "wardrobe": session["wardrobe"],
+    }
+    try:
+        outfit = suggest_outfit(
+            session["selected_item"], session["wardrobe"]
+        )
+    except (ModelUnavailable, QuotaGuard, RuntimeError) as exc:
+        recovery = (
+            "Check the model connection and `GEMINI_API_KEY` in `.env`, then retry."
+            if isinstance(exc, ModelUnavailable)
+            else "Wait a minute and retry; if this continues, review the request "
+            "budget in `config.py`."
+        )
+        return _tool_failure(
+            session, "suggest_outfit", outfit_inputs, str(exc), recovery
+        )
+    if not isinstance(outfit, str) or not outfit.strip():
+        return _tool_failure(
+            session,
+            "suggest_outfit",
+            outfit_inputs,
+            "it returned no outfit suggestion",
+            "Check the model response and try again.",
+        )
+    session["outfit_suggestion"] = outfit
+    trace.step("suggest_outfit", inputs=outfit_inputs, returned=outfit)
 
     iteration += 1
     trace.check_iterations(iteration)
-    session["fit_card"] = create_fit_card(
-        session["outfit_suggestion"], session["selected_item"]
-    )
+    card_inputs = {
+        "outfit": session["outfit_suggestion"],
+        "new_item": session["selected_item"],
+    }
+    try:
+        fit_card = create_fit_card(
+            session["outfit_suggestion"], session["selected_item"]
+        )
+    except (ModelUnavailable, QuotaGuard, RuntimeError) as exc:
+        recovery = (
+            "Check the model connection and `GEMINI_API_KEY` in `.env`, then retry."
+            if isinstance(exc, ModelUnavailable)
+            else "Wait a minute and retry; if this continues, review the request "
+            "budget in `config.py`."
+        )
+        return _tool_failure(session, "create_fit_card", card_inputs, str(exc), recovery)
+    if not isinstance(fit_card, str) or not fit_card.strip():
+        return _tool_failure(
+            session,
+            "create_fit_card",
+            card_inputs,
+            "it returned no fit-card caption",
+            "Check the model response and try again.",
+        )
+    session["fit_card"] = fit_card
+    trace.step("create_fit_card", inputs=card_inputs, returned=fit_card)
 
     return session
 
