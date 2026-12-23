@@ -125,25 +125,49 @@ helpful message in `error` and does not fill the later fields.
 **One full query**
 
 ```
-$ python app.py ask '...'
+$ python3 app.py ask 'vintage graphic tee under $30'
 
+  Found:    Y2K Baby Tee — Butterfly Print — $18.0 on depop
+
+  Outfit:   Here are two wearable outfit suggestions using the Y2K butterfly baby tee and your existing wardrobe:
+
+**1. Y2K Streetwear Vibe**
+*   **Bottoms:** Baggy straight-leg jeans (dark wash)
+*   **Outerwear:** Black cropped zip hoodie
+*   **Shoes:** Chunky white sneakers
+*   **Accessories:** Black crossbody bag
+*   **Vibe:** Effortless 2000s off-duty model. The cropped baby tee balances the oversized fit of the high-waisted baggy jeans, finished with sporty layers.
+
+**2. Casual Vintage Vibe**
+*   **Bottoms:** Wide-leg khaki trousers
+*   **Outerwear:** Vintage black denim jacket
+*   **Shoes:** Chunky white sneakers
+*   **Accessories:** Brown leather belt, Black crossbody bag
+*   **Vibe:** Retro-casual with a mix of earthy tones and soft pastels. Tuck the baby tee into the trousers with the brown belt, throwing on the slightly cropped denim jacket to tie it together.
+
+  Fit card: Channel total off-duty model energy with this Y2K Baby Tee — Butterfly Print, featuring the cutest pink and purple graphics. I love styling it with baggy dark-wash jeans and a cropped hoodie for an effortless streetwear vibe. Snag this vintage gem for just $18.00 over on my Depop shop!
+
+2 model calls this session, 843 prompt + 286 output tokens
 ```
 
 **The three tools, tested one at a time**
 
 ```
-$ python -c "from tools import search_listings; print(search_listings('graphic tee', max_price=30))"
-
+$ python3 -c "from tools import search_listings; print([(x['id'], x['title'], x['price']) for x in search_listings('graphic tee', max_price=30)])"
+[('lst_006', 'Graphic Tee — 2003 Tour Bootleg Style', 24.0), ('lst_002', 'Y2K Baby Tee — Butterfly Print', 18.0), ('lst_033', 'Vintage Band Tee — Faded Grey', 19.0), ('lst_017', 'Mesh Long-Sleeve Top — Black', 15.0), ('lst_015', 'Vintage Graphic Hoodie — Faded Black', 26.0), ('lst_011', 'Low-Rise Cargo Pants — Khaki', 27.0), ('lst_012', 'Oversized Crewneck Sweatshirt — Vintage Navy', 20.0)]
 ```
 
 ```
-$ python -c "from tools import suggest_outfit; ..."
+$ python3 -c "from tools import suggest_outfit; from utils.data_loader import load_listings, get_example_wardrobe; print(suggest_outfit(load_listings()[0], get_example_wardrobe()))"
+Here are two easy, wearable outfits featuring your new vintage Levi's 501s and pieces from your wardrobe:
 
+1. Casual Streetwear: Pair the 501s with the white ribbed tank top, oversized grey crewneck sweatshirt, chunky white sneakers, and black crossbody bag.
+2. Edgy Vintage: Wear the 501s with the white ribbed tank top and vintage black denim jacket. Add the brown leather belt, black combat boots, and black crossbody bag.
 ```
 
 ```
-$ python -c "from tools import create_fit_card; ..."
-
+$ python3 -c "from tools import create_fit_card; from utils.data_loader import load_listings; print(create_fit_card('jeans and white sneakers', load_listings()[0]))"
+These Vintage Levi's 501 Jeans in medium wash bring that effortless, lived-in feel to your everyday streetwear rotation. They feature gorgeous natural fading at the knees without any rips or stains, keeping the silhouette timeless. Pair them with a crisp tee and fresh white sneakers for the ultimate casual vibe. Grab this classic denim staple for just $38.00 right now on my Depop!
 ```
 
 ---
@@ -159,15 +183,15 @@ $ python -c "from tools import create_fit_card; ..."
 
 **Moment 1**
 
-- *What I asked for:*
-- *What came back:*
-- *What I changed:*
+- *What I asked for:* Help making the tool descriptions and acceptance criteria in my README simple and clear.
+- *What came back:* AI suggested wording based on what the tools are supposed to do, including what happens when there are no results.
+- *What I changed:* I reviewed the wording and used the parts that matched my project.
 
 **Moment 2**
 
-- *What I asked for:*
-- *What came back:*
-- *What I changed:*
+- *What I asked for:* Help implementing the agent loop and checking that it handles matching and no-match searches.
+- *What came back:* AI added query parsing and the steps that pass the selected item through the tools, then tested both paths.
+- *What I changed:* I reviewed the code and test results, and kept the changes that matched the assignment.
 
 <!-- ═══════════════════════ UNIT 4 — THE TEST ═══════════════════════
 

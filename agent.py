@@ -13,6 +13,8 @@ Build and test your three tools in `tools.py` first. Then come here.
     python agent.py          runs both example paths below
 """
 
+import re
+
 import config
 import trace
 from tools import search_listings, suggest_outfit, create_fit_card
@@ -64,7 +66,7 @@ def run_agent(query: str, wardrobe: dict) -> dict:
         the run ended early and the later fields will still be None.
 
     ─────────────────────────────────────────────────────────────────────────
-    TODO — build this, following the branch rule you wrote in Milestone 2.
+    Build this, following the branch rule you wrote in Milestone 2.
 
       1. Start a session with new_session().
 
@@ -107,8 +109,69 @@ def run_agent(query: str, wardrobe: dict) -> dict:
     """
     session = new_session(query, wardrobe)
 
-    # TODO: delete these two lines and build the loop.
-    session["error"] = "The planning loop isn't built yet — see the TODO in agent.py."
+    parsed_query = query
+    max_price = None
+    price_match = re.search(
+        r"\b(?:under|below|less than|up to|max(?:imum)?(?:\s+price)?)"
+        r"\s*\$?\s*(\d+(?:\.\d{1,2})?)\s*(?:dollars?)?"
+        r"|\$\s*(\d+(?:\.\d{1,2})?)",
+        parsed_query,
+        re.IGNORECASE,
+    )
+    if price_match:
+        price_value = next(group for group in price_match.groups() if group is not None)
+        max_price = float(price_value)
+        parsed_query = parsed_query[:price_match.start()] + parsed_query[price_match.end():]
+
+    size = None
+    size_match = re.search(
+        r"\b(?:size\s+|in\s+size\s+)"
+        r"(one\s+size|w\d{2}(?:\s*l\d{2})?|us\s*\d+(?:\.\d+)?|"
+        r"xxs|xxl|xs|xl|s/m|m/l|l/xl|s|m|l|\d+(?:\.\d+)?)\b",
+        parsed_query,
+        re.IGNORECASE,
+    )
+    if size_match:
+        size = re.sub(r"\s+", " ", size_match.group(1)).strip()
+        if re.fullmatch(r"\d+(?:\.\d+)?", size):
+            size = f"US {size}"
+        parsed_query = parsed_query[:size_match.start()] + parsed_query[size_match.end():]
+
+    description = re.sub(r"\s+", " ", parsed_query).strip(" ,.-")
+    if not description:
+        description = query.strip()
+    session["parsed"] = {
+        "description": description,
+        "size": size,
+        "max_price": max_price,
+    }
+
+    iteration = 1
+    trace.check_iterations(iteration)
+    results = search_listings(description, size, max_price)
+    session["search_results"] = results
+
+    if not results:
+        session["error"] = (
+            "I couldn't find a match. Try changing the item description, "
+            "size, or maximum price."
+        )
+        return session
+
+    session["selected_item"] = results[0]
+
+    iteration += 1
+    trace.check_iterations(iteration)
+    session["outfit_suggestion"] = suggest_outfit(
+        session["selected_item"], session["wardrobe"]
+    )
+
+    iteration += 1
+    trace.check_iterations(iteration)
+    session["fit_card"] = create_fit_card(
+        session["outfit_suggestion"], session["selected_item"]
+    )
+
     return session
 
 
