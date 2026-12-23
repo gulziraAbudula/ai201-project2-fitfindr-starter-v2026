@@ -17,7 +17,7 @@ import re
 
 import config
 import trace
-from tools import search_listings, suggest_outfit, create_fit_card
+from tools import suggest_outfit, create_fit_card
 from generate import ModelUnavailable
 
 
@@ -148,7 +148,13 @@ def run_agent(query: str, wardrobe: dict) -> dict:
 
     iteration = 1
     trace.check_iterations(iteration)
-    results = search_listings(description, size, max_price)
+    from mcp_client import call_tool
+
+    results = call_tool("search_listings", {
+        "description": description,
+        "size": size,
+        "max_price": max_price,
+    })
     session["search_results"] = results
 
     if not results:

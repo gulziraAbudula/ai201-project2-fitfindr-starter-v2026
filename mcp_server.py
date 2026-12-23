@@ -1,22 +1,21 @@
 """
 Your MCP server. ← UNIT 4, MILESTONE 1
 
-Right now your tools only exist inside your own program. Nothing else can reach
-them. MCP is an agreed shape you wrap a tool in so that anything speaking the
-same protocol can call it — your agent today, a different agent tomorrow,
+The `search_listings` tool is exposed through MCP, so any client that speaks
+the same protocol can call it — your agent today, a different agent tomorrow,
 someone else's app after that.
 
-**You're moving one tool. Not three.** The point is to see the seam.
-`search_listings` is the one to move: it doesn't call the model, so nothing is
-slow and nothing changes between runs while you're learning the shape.
+**One tool is exposed, not three.** The point is to see the seam.
+`search_listings` doesn't call the model, so nothing is slow and nothing
+changes between runs while you're learning the shape.
 
     python mcp_server.py        starts the server (it will just sit there — that's right)
     python mcp_client.py        asks the server what it offers
 
 ─────────────────────────────────────────────────────────────────────────────
-TODO — register one tool.
+Registered tool contract.
 
-Uncomment the block below and fill it in. Three things matter:
+The registered function below has three important parts:
 
   1. **The name.** Exactly what your agent will ask for.
 
@@ -34,7 +33,7 @@ Uncomment the block below and fill it in. Three things matter:
   3. **The typed inputs.** These come straight from your Tool Inventory. If the
      types here don't match your README, one of the two is wrong — fix it.
 
-Then point your agent at it. In `run_agent()`, swap the direct call:
+The agent calls this tool through `mcp_client.call_tool` in `run_agent()`:
 
     results = search_listings(description, size, max_price)
 
@@ -67,24 +66,17 @@ from tools import search_listings as _search_listings_impl  # noqa: F401 — you
 mcp = FastMCP("fitfindr", log_level="WARNING")
 
 
-# ── TODO: uncomment and fill this in ──────────────────────────────────────────
-#
-# @mcp.tool()
-# def search_listings(
-#     description: str,
-#     size: str | None = None,
-#     max_price: float | None = None,
-# ) -> list[dict]:
-#     """
-#     <-- YOUR DESCRIPTION GOES HERE.
-#
-#         One or two sentences. What does this tool do, what does it need, and
-#         what does it give back when it finds nothing? Written for a reader
-#         who cannot see the code.
-#     """
-#     return _search_listings_impl(description, size, max_price)
-#
-# ──────────────────────────────────────────────────────────────────────────────
+@mcp.tool()
+def search_listings(
+    description: str,
+    size: str | None = None,
+    max_price: float | None = None,
+) -> list[dict]:
+    """Search thrift listings by description keywords, with optional size and
+    inclusive maximum price in dollars. Returns matching listing records in
+    relevance order, or an empty list when no listings match.
+    """
+    return _search_listings_impl(description, size, max_price)
 #
 # Two notes on the block above.
 #
