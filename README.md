@@ -278,14 +278,36 @@ Trace:
 
 | # | Criterion | Target | Verdict | How I decided |
 |---|---|---|---|---|
-| 1 |  |  |  |  |
-| 2 |  |  |  |  |
-| 3 |  |  |  |  |
-| 4 |  |  |  |  |
-| 5 |  |  |  |  |
+| 1 | Matching query completes all three tools | At least 4/5 | MET (4/5) | Tries 1, 2, 4, and 5 returned fit cards; Try 3 stopped at `create_fit_card` after a model 503. |
+| 2 | Impossible query stops before second tool | 5/5 | MET (5/5) | All five returned the helpful no-match message; each trace shows only `search_listings` ran. |
+| 3 | Selected item stays consistent | 5/5 | MET (5/5) | All five sessions selected the first matching item. `run_agent()` assigns `results[0]` and passes `session["selected_item"]` to `suggest_outfit`. |
+| 4 | Fit card includes listing details | At least 4/5 | MET (4/5 output checks) | Four captions included the title in order, price, platform, and 2–4 sentences. Try 1 reordered the title words. The outfit text varied, so the fixed-outfit part was not tested. |
+| 5 | Search respects maximum price | 5/5 | MET (5/5) | All five runs returned seven results. Checking the query's results showed every price was at most $27, within the $30 limit. |
 
 **Diagnoses**
 
+**Criterion 1 — Try 3**
+
+- **Step:** `create_fit_card`
+- **Place:** Tool call / model service
+- **Mechanism:** The model service returned `503 UNAVAILABLE` because it was
+  experiencing high demand. `search_listings` and `suggest_outfit` had already
+  completed, but no fit card could be returned. The handler saved an actionable
+  error in the session; retrying after the service recovers is appropriate.
+
+**Criterion 4 — Try 1**
+
+- **Step:** `create_fit_card`
+- **Place:** Model output
+- **Mechanism:** The caption called the item “Y2K Butterfly Print Baby Tee”
+  instead of using the listing title “Y2K Baby Tee — Butterfly Print.” It did
+  include the price and platform and had two sentences, but the title wording
+  was reordered, so I counted it as a miss. The other four captions met the
+  checked output requirements.
+
+The empty-wardrobe diagnostic also hit a `503 UNAVAILABLE` at
+`suggest_outfit` on Try 4; it is not one of the five scored criteria, but it
+points to the same temporary model-service issue as Criterion 1.
 
 
 ---
@@ -342,22 +364,34 @@ tool.
 
      `python run_eval.py --label after` -->
 
-**What I changed:**
+**What I changed:** In `tools.py::create_fit_card`, I updated the prompt to
+require the listing title verbatim, preserving its word order and punctuation.
+The system instruction now reinforces that requirement.
 
-**Which failure it was meant to fix:**
+**Which failure it was meant to fix:** Criterion 4, Try 1. The caption changed
+the title from “Y2K Baby Tee — Butterfly Print” to “Y2K Butterfly Print Baby
+Tee.” The prompt change is intended to prevent that title reordering; the
+after-run will show whether it helped.
 
 ### Run Log — After
 
 | Criterion | Target | Try 1 | Try 2 | Try 3 | Try 4 | Try 5 | Verdict |
 |---|---|---|---|---|---|---|---|
-| 1.  |  |  |  |  |  |  |  |
-| 2.  |  |  |  |  |  |  |  |
-| 3.  |  |  |  |  |  |  |  |
-| 4.  |  |  |  |  |  |  |  |
-| 5.  |  |  |  |  |  |  |  |
+| 1. Matching query completes all three tools | At least 4/5 | PASS | PASS | PASS | PASS | PASS | MET (5/5) |
+| 2. Impossible query stops before second tool | 5/5 | PASS | PASS | PASS | PASS | PASS | MET (5/5) |
+| 3. Selected item stays consistent | 5/5 | PASS | PASS | PASS | PASS | PASS | MET (5/5) |
+| 4. Fit card includes listing details | At least 4/5 | PASS | PASS | PASS | PASS | PASS | MET (5/5 caption checks; outfit varied) |
+| 5. Search respects maximum price | 5/5 | PASS | PASS | PASS | PASS | PASS | MET (5/5) |
 
 **Did it help, and how do I know:**
 
+Yes, for the title-order failure. The before run had one caption that reordered
+the listing title; all five after-run captions used “Y2K Baby Tee — Butterfly
+Print” exactly and included the price and platform. All five matching runs also
+completed, and all five impossible-query runs stopped after search. The
+fit-card runs generated different outfit text, so this run still does not test
+five captions against one identical outfit. The after results are in
+`results/run_2026-12-23_1930_after.md`.
 <!-- If it made things worse, say that. Honestly reported, that earns full
      credit and is more interesting than one that worked. -->
 
@@ -371,6 +405,14 @@ tool.
      you did. "I ran out of time" is fine if it's true. Pretending nothing is
      left is not. -->
 
+No numbered criterion was missed in the after run. One part remains unverified:
+Criterion 4 asks for the same item and outfit across five tries, but
+`run_eval.py` calls `suggest_outfit` each time and the generated outfits vary.
+To test that condition exactly, I would update the evaluation setup to hold the
+outfit constant while generating five fit cards. I stopped here because the
+current runner has no option for a fixed outfit. The before run's 503 model
+service errors did not recur in the after run; they were temporary service
+failures, not a reproducible code issue.
 
 
 <!-- ═════════════════════════════════════════════════════════════════════

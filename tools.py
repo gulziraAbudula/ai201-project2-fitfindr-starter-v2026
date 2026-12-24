@@ -312,7 +312,7 @@ def create_fit_card(outfit: str, new_item: dict) -> str:
 
     prompt = (
         "Write a short social media caption for this thrift find.\n\n"
-        f"Item title: {title}\n"
+        f"Item title (use this exact text verbatim): {title}\n"
         f"Description: {description}\n"
         f"Category: {category}\n"
         f"Colors: {colors}\n"
@@ -321,12 +321,14 @@ def create_fit_card(outfit: str, new_item: dict) -> str:
         f"Platform: {platform or 'not listed'}\n"
         f"Outfit suggestion: {outfit.strip()}\n\n"
         "Write exactly two to four sentences. Make it sound like a real post, "
-        "not a product description. Mention the item title, price, and platform "
-        "once each. Be specific about the outfit's vibe."
+        "not a product description. Copy the item title exactly as written, "
+        "preserving its word order and punctuation; do not paraphrase it. "
+        "Mention the price and platform once each. Be specific about the outfit's vibe."
     )
     system = (
         "You write natural, concise thrift-fashion captions. Follow the two-to-"
-        "four sentence limit and include every required detail."
+        "four sentence limit, preserve the item title verbatim, and include "
+        "every required detail."
     )
 
     result = generate(prompt, system=system).strip()
