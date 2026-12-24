@@ -219,17 +219,41 @@ These Vintage Levi's 501 Jeans in medium wash bring that effortless, lived-in fe
 
 | Criterion | Target | Try 1 | Try 2 | Try 3 | Try 4 | Try 5 | Verdict |
 |---|---|---|---|---|---|---|---|
-| 1.  |  |  |  |  |  |  |  |
-| 2.  |  |  |  |  |  |  |  |
-| 3.  |  |  |  |  |  |  |  |
-| 4.  |  |  |  |  |  |  |  |
-| 5.  |  |  |  |  |  |  |  |
+| 1. Matching query completes all three tools | At least 4/5 | PASS | PASS | FAIL | PASS | PASS | MET (4/5) |
+| 2. Impossible query stops before second tool | 5/5 | PASS | PASS | PASS | PASS | PASS | MET (5/5) |
+| 3. Selected item stays consistent | 5/5 | PASS | PASS | PASS | PASS | PASS | MET (5/5) |
+| 4. Fit card includes listing details | At least 4/5 | FAIL | PASS | PASS | PASS | PASS | MET (4/5) |
+| 5. Search respects maximum price | 5/5 | PASS | PASS | PASS | PASS | PASS | MET (5/5) |
+
+**Criterion 4 note:** `run_eval.py` repeated the same query and selected the
+same item, but the model generated different outfit text on each try. The
+captions were checked for sentence count and listing details; the run did not
+hold the outfit text constant.
 
 **Real output from one try**, pasted as text, naming the file and function
 that produced it:
 
 ```
+Source: results/run_2026-12-23_1858_before.md, produced by
+run_eval.py::run_once calling agent.py::run_agent
 
+Scenario: matching query completes, Try 3
+- stopped early: yes — create_fit_card failed: Couldn't reach the model: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}} Check the model connection and `GEMINI_API_KEY` in `.env`, then retry.
+- selected_item: Y2K Baby Tee — Butterfly Print ($18.0, depop)
+- search_results: 10
+
+Trace:
+[1] search_listings (via MCP)
+      in:  dict with keys: description, size, max_price
+      out: 10 items: Y2K Baby Tee — Butterfly Print, Graphic Tee — 2003 Tour Bootleg Style, Vintage Band Tee — Faded Grey … +7 more
+      →    branch: results found
+[2] suggest_outfit
+      in:  dict with keys: new_item, wardrobe
+      out: Here are two wearable outfit suggestions for your Y2K butterfly baby tee using your wardrobe:  ### 1. Retro St…
+[3] create_fit_card
+      in:  dict with keys: outfit, new_item
+      out: ERROR: Couldn't reach the model: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently …
+      →    stopping
 ```
 
 ---
